@@ -381,10 +381,7 @@ class ECAL_Resolution(MIP_Calibration):
                         self.edeps.append(self.edep)
                         event_edeps.append(self.edep)
                 
-                
-                edeps_MIP = [energy/calibration for energy in event_edeps]
-                event_sums.append(np.sum(edeps_MIP))
-                self.edep_sum_array.append(self.edep_sum)
+                event_sums.append(np.sum(np.asarray(event_edeps)/calibration))
 
             self.edep_sum_array.append(event_sums)
 
