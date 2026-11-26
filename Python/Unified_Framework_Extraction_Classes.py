@@ -2,6 +2,7 @@
 # booklet. Adjusted for the Mainz ECAL use case.
 
 import ROOT
+ROOT.gROOT.SetBatch(True) 
 import os
 import types
 import sys
