@@ -11,9 +11,6 @@ from iminuit import Minuit
 from scipy.optimize import curve_fit
 import re
 import glob
-# import matplotlib.pyplot as plt
-
-_alive = []
 
 class SimFileReader:
     """
@@ -28,7 +25,7 @@ class SimFileReader:
         self.path = path
         self.reader = ROOT.RNTupleReader.Open(ntuple, path)
         self.views = {}
-        _alive.append(self.reader)
+        self._alive = [self.reader]   # per instance, not global
 
     def view(self, field, cpp_type, optional=False):
             """Create a view on `field`; with optional=True return None if absent."""
@@ -38,7 +35,7 @@ class SimFileReader:
                 if optional:
                     return None
                 raise
-            _alive.append(v)
+            self._alive.append(v)
             self.views[field] = v
             return v
     
@@ -51,6 +48,29 @@ class SimFileReader:
     def entries(self, limit=None):
         n = len(self)
         return range(n if limit is None else min(n, limit))
+
+    
+    def close(self):
+        """
+        This simply closes the ROOT file you previously opened.
+        """
+
+        self.views.clear()
+        self._alive.clear()
+        self.reader = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+        return False
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
 
 
 
@@ -357,33 +377,43 @@ class ECAL_Resolution(MIP_Calibration):
         self.edep_sum_array = []
 
         for file in files:
-            Sim = SimFileReader(file)
-            Sim.view("event_number", "std::uint64_t")
-            Sim.view("sim_hits", "std::vector<SHiP::SimHit>")
-            Sim.view("sim_particles", "std::vector<SHiP::SimParticle>")
-            
-            self.z_positions = []
-            self.edeps = []
-
-            event_sums = []
-            
-            for i in Sim.entries():
-                self.hits = Sim["sim_hits"](i)
-                
-                event_edeps = []
-                
-                for h in self.hits:
-                    self.z_position = h.position[2]
-                    self.z_positions.append(np.array(self.z_position))
-            
-                    if self.z_position < 500:
-                        self.edep = h.energy_deposit
-                        self.edeps.append(self.edep)
-                        event_edeps.append(self.edep)
-                
-                event_sums.append(np.sum(np.asarray(event_edeps)/calibration))
-
+            with SimFileReader(file) as Sim:
+                Sim.view("sim_hits", "std::vector<SHiP::SimHit>")
+                event_sums = []
+                for i in Sim.entries():
+                    hits = Sim["sim_hits"](i)
+                    event_edeps = [h.energy_deposit for h in hits if h.position[2] < 500]
+                    event_sums.append(np.sum(np.asarray(event_edeps) / calibration))
             self.edep_sum_array.append(event_sums)
+
+        # for file in files:
+        #     Sim = SimFileReader(file)
+        #     Sim.view("event_number", "std::uint64_t")
+        #     Sim.view("sim_hits", "std::vector<SHiP::SimHit>")
+        #     Sim.view("sim_particles", "std::vector<SHiP::SimParticle>")
+            
+        #     self.z_positions = []
+        #     self.edeps = []
+
+        #     event_sums = []
+            
+        #     for i in Sim.entries():
+        #         self.hits = Sim["sim_hits"](i)
+                
+        #         event_edeps = []
+                
+        #         for h in self.hits:
+        #             self.z_position = h.position[2]
+        #             self.z_positions.append(np.array(self.z_position))
+            
+        #             if self.z_position < 500:
+        #                 self.edep = h.energy_deposit
+        #                 self.edeps.append(self.edep)
+        #                 event_edeps.append(self.edep)
+                
+        #         event_sums.append(np.sum(np.asarray(event_edeps)/calibration))
+
+        #     self.edep_sum_array.append(event_sums)
 
         self.edep_sum_array = np.array(self.edep_sum_array)
 
