@@ -13,6 +13,8 @@ from scipy.optimize import curve_fit
 import re
 import glob
 
+
+
 class SimFileReader:
     """
     This class opens and reads a ShipSoft simulation ROOT file.
@@ -24,10 +26,16 @@ class SimFileReader:
         """
     
         self.path = path
-        self.reader = ROOT.RNTupleReader.Open(ntuple, path)
-        self.views = {}
-        self._alive = [self.reader]   # per instance, not global
-
+        self._reader = ROOT.RNTupleReader.Open(ntuple, path)
+        self._views = {}
+        self._closed = False
+        
+    @property
+    def reader(self):
+        if self._reader is None:
+            raise RuntimeError(f"reader for {self.path!r} is closed")
+        return self._reader
+    
     def view(self, field, cpp_type, optional=False):
             """Create a view on `field`; with optional=True return None if absent."""
             try:
@@ -36,12 +44,11 @@ class SimFileReader:
                 if optional:
                     return None
                 raise
-            self._alive.append(v)
-            self.views[field] = v
+            self._views[field] = v
             return v
     
     def __getitem__(self, field):
-        return self.views[field]
+        return self._views[field]
     
     def __len__(self):
         return int(self.reader.GetNEntries())
@@ -49,16 +56,13 @@ class SimFileReader:
     def entries(self, limit=None):
         n = len(self)
         return range(n if limit is None else min(n, limit))
-
     
     def close(self):
-        """
-        This simply closes the ROOT file you previously opened.
-        """
-
-        self.views.clear()
-        self._alive.clear()
-        self.reader = None
+        if self._closed:
+            return
+        self._closed = True
+        self._views.clear()
+        self._reader = None
 
     def __enter__(self):
         return self
@@ -73,8 +77,6 @@ class SimFileReader:
         except Exception:
             pass
 
-
-
 class MIP_Calibration(SimFileReader):
     """
     This class is dedicated to doing a minimum ionising particle
@@ -87,26 +89,25 @@ class MIP_Calibration(SimFileReader):
         thin and wide layer energy depositions for later use
         """
 
-        Sim = SimFileReader(input_file)
+        super().__init__(input_file)  # sets the reader, views, and alive
         self.plotting_directory = plotting_directory
-    
-        Sim.view("event_number", "std::uint64_t")
-        Sim.view("sim_hits", "std::vector<SHiP::SimHit>")
-        Sim.view("sim_particles", "std::vector<SHiP::SimParticle>")
+
+        self.view("sim_hits", "std::vector<SHiP::SimHit>")
 
         self.z_positions = []
         self.edeps = []
 
-        for i in Sim.entries():
-            self.hits = Sim["sim_hits"](i)
+        for i in self.entries():
+            hits = self["sim_hits"](i)
 
-            for h in self.hits:
-                self.z_position = h.position[2]
-                self.z_positions.append(self.z_position)
+            for h in hits:
+                z = float(h.position[2])
+                self.z_positions.append(z)
 
-                if self.z_position < 500:
-                    self.edep = h.energy_deposit
-                    self.edeps.append(self.edep)
+                if z < 500:
+                    self.edeps.append(float(h.energy_deposit))
+
+            del hits
 
         self.edeps = 1000*np.array(self.edeps) # Conversion from GeV -> MeV
 
@@ -357,7 +358,7 @@ class MIP_Calibration(SimFileReader):
         return output
 
 
-class ECAL_Resolution(MIP_Calibration):
+class ECAL_Resolution:
     """Determines the ECAL fractional resolution from sample electron data"""
     
     def __init__(self, input_directory: str, plotting_directory: str, calibration: list):
@@ -367,56 +368,44 @@ class ECAL_Resolution(MIP_Calibration):
         """
         self.plotting_directory = plotting_directory
     
+        self.calibration = float(np.asarray(calibration).ravel()[0])
+
+        if self.calibration <= 0:
+            raise ValueError(f"Calibration must be positive, got {self.calibration}")
+
         files = glob.glob(os.path.join(input_directory, "*.root"))
+        if not files:
+            raise FileNotFoundError(
+                f"No .root files found in {input_directory!r} — "
+                "check the path is absolute and visible on this node."
+            )
     
-        def energy_key(name):
-            m = re.search(r"(\d+(?:\.\d+)?)GeV", name)
+        def energy_key(path):
+            m = re.search(r"(\d+(?:\.\d+)?)GeV", path)
             return float(m.group(1)) if m else float("inf")
     
         files.sort(key=energy_key)
     
+        self.beam_energies_MeV = 1000*np.array([energy_key(f) for f in files])   # GeV -> MeV
         self.edep_sum_array = []
 
         for file in files:
-            with SimFileReader(file) as Sim:
-                Sim.view("sim_hits", "std::vector<SHiP::SimHit>")
-                event_sums = []
-                for i in Sim.entries():
-                    hits = Sim["sim_hits"](i)
-                    event_edeps = [h.energy_deposit for h in hits if h.position[2] < 500]
-                    event_sums.append(np.sum(np.asarray(event_edeps) / calibration))
+            with SimFileReader(file) as sim:
+                sim.view("sim_hits", "std::vector<SHiP::SimHit>")
+                event_sums = np.empty(len(sim), dtype=np.float64)
+                
+                for i in sim.entries():
+                    hits = sim["sim_hits"](i)
+                    event_sums[i] = np.sum([h.energy_deposit for h in hits 
+                                            if h.position[2] < 500]) / self.calibration
+                    del hits
+
             self.edep_sum_array.append(event_sums)
 
-        # for file in files:
-        #     Sim = SimFileReader(file)
-        #     Sim.view("event_number", "std::uint64_t")
-        #     Sim.view("sim_hits", "std::vector<SHiP::SimHit>")
-        #     Sim.view("sim_particles", "std::vector<SHiP::SimParticle>")
-            
-        #     self.z_positions = []
-        #     self.edeps = []
+        print(f"Read {len(files)} files, "
+              f"{sum(len(e) for e in self.edep_sum_array)} events total")
 
-        #     event_sums = []
-            
-        #     for i in Sim.entries():
-        #         self.hits = Sim["sim_hits"](i)
-                
-        #         event_edeps = []
-                
-        #         for h in self.hits:
-        #             self.z_position = h.position[2]
-        #             self.z_positions.append(np.array(self.z_position))
-            
-        #             if self.z_position < 500:
-        #                 self.edep = h.energy_deposit
-        #                 self.edeps.append(self.edep)
-        #                 event_edeps.append(self.edep)
-                
-        #         event_sums.append(np.sum(np.asarray(event_edeps)/calibration))
-
-        #     self.edep_sum_array.append(event_sums)
-
-        self.edep_sum_array = np.array(self.edep_sum_array)
+        self.edep_sum_array = 1000*np.array(self.edep_sum_array)  # GeV -> MeV
 
         print("Please wait, this program takes around 10 minutes")
         print("to run its fits and output the plots")
@@ -556,7 +545,7 @@ class ECAL_Resolution(MIP_Calibration):
 
         hist = ROOT.TH1D(
             f"h_{beam_energy}",
-            f"{beam_energy} GeV electron response;Energy [MIP];Events",
+            f"{beam_energy} MeV electron response;Energy [MIP];Events",
             nbins,
             xmin,
             xmax
@@ -565,7 +554,7 @@ class ECAL_Resolution(MIP_Calibration):
         for value in fit_data:
             hist.Fill(float(value))
 
-        canvas = ROOT.TCanvas(f"c_{beam_energy}", f"{beam_energy} GeV", 900, 700)
+        canvas = ROOT.TCanvas(f"c_{beam_energy}", f"{beam_energy} MeV", 900, 700)
 
         hist.Draw("HIST")
 
@@ -576,7 +565,7 @@ class ECAL_Resolution(MIP_Calibration):
         fit_function.SetLineWidth(2)
         fit_function.Draw("SAME")
 
-        canvas.SaveAs(os.path.join(self.plotting_directory, f"electron_response_{beam_energy}GeV.png"))
+        canvas.SaveAs(os.path.join(self.plotting_directory, f"electron_response_{beam_energy}MeV.png"))
 
         return {
             "energy_MeV": beam_energy,
@@ -593,23 +582,28 @@ class ECAL_Resolution(MIP_Calibration):
             }
 
 
-    def perform_fit(self, beam_energy: list, plotting_directory: str):
+    def perform_fit(self):
         """
         Performs the energy resolution fit.
-
-        Parameters:
-            beam_energy (array-like): energy of the particles.
-            plotting_directory (str): directory for plots.
 
         Returns:
             Plot of fractional energy resolution vs. beam energy
         """
 
         results = []
+        energies = []
 
-        for i in range(len(self.edep_sum_array)):
-            result = self.gaussian_fit(self.edep_sum_array[i], beam_energy[i])
-            results.append(result)
+        for energy, sums in zip(self.beam_energies_MeV, self.edep_sum_array):
+            r = self.gaussian_fit(sums, energy)
+            if r is not None:
+                results.append(r)
+                energies.append(energy)
+
+        if not results:
+            raise RuntimeError("No successful Gaussian fits - check your input files.")
+
+        energies = np.asarray(energies, dtype=float)
+        frac_res = np.array([r["resolution"] for r in results])
 
         results = np.array(results)
 
@@ -673,31 +667,36 @@ class ECAL_Resolution(MIP_Calibration):
             Returns:
                 tuple: frac_res propagated uncertainties.
             """
-            errors = []
-            for Ei in E:
-                d_y_da = a/(Ei*np.sqrt((a**2/Ei) + c**2))
-                d_y_dc = c/np.sqrt((a**2/Ei) + c**2)
 
-                # Gradient vector
-                gradient = np.array([d_y_da, d_y_dc])
+            E = np.asarray(E, dtype=float)
 
-                # Propagated variance
-                sigma_y_squared = gradient @ cov_matrix @ gradient.T
-                sigma_y = np.sqrt(sigma_y_squared)
-                errors.append(sigma_y)
+            denominator = np.sqrt(a**2 / E + c**2)
 
-            return np.array(errors)
+            d_y_da = a / (E * denominator)
+            d_y_dc = c / denominator
+
+            gradients = np.column_stack((d_y_da, d_y_dc))
+
+            variances = np.einsum(
+                "ij,jk,ik->i",
+                gradients,
+                cov_matrix,
+                gradients
+            )
+
+            return np.sqrt(np.maximum(variances, 0))
+
 
         frac_resolutions = output["resolution"]
 
 
-        popt, pcov = curve_fit(fractional_energy_resolution_fit, beam_energy, frac_resolutions)
+        popt, pcov = curve_fit(fractional_energy_resolution_fit, self.beam_energies_MeV, frac_resolutions)
         a, c = popt
         unc_params = np.sqrt(np.diag(pcov))
 
         fitted_energies = np.linspace(10**3, 10**5, num=10**3)
         fitted_frac_resolutions = fractional_energy_resolution_fit(fitted_energies, a, c)
-        frac_error = resolution_fit_error(beam_energy, a, c, pcov)
+        frac_error = resolution_fit_error(self.beam_energies_MeV, a, c, pcov)
 
 
         legend_text = (
@@ -712,24 +711,37 @@ class ECAL_Resolution(MIP_Calibration):
 
         canvas = ROOT.TCanvas("c_" + name, name, 900, 700)
 
-        graph = ROOT.TGraphErrors(len(beam_energy), beam_energy, frac_resolutions, 0*frac_error, frac_error)
+        beam_energies_GeV = np.ascontiguousarray(np.asarray(self.beam_energies_MeV, dtype=np.float64) / 1000.0)
+        frac_resolutions = np.ascontiguousarray(np.asarray(frac_resolutions, dtype=np.float64))
+        ex = np.zeros_like(beam_energies_GeV, dtype=np.float64)
+        ey = np.ascontiguousarray(np.asarray(frac_error, dtype=np.float64))
+
+        graph = ROOT.TGraphErrors(len(beam_energies_GeV), beam_energies_GeV, frac_resolutions, ex, ey)
+        graph.SetTitle(";E [GeV];#sigma_{E}/E")
         graph.GetXaxis().SetTitle("E [GeV]")
         graph.GetYaxis().SetTitle(r"$\frac{\sigma_E}{E}")
         graph.SetMarkerStyle(20)
         graph.SetMarkerColor(ROOT.kBlue)
-        graph.SetName("SplitCalGap_energy_resolution")
-        graph.Write()
+        graph.SetLineColor(ROOT.kBlue)
+        graph.Draw("AP")
 
-        canvas.SaveAs(os.path.join(plotting_directory, "SplitCalGap_energy_resolution.png"))
+        graph.GetYaxis().SetRangeUser(0, 0.086)
 
-        # with plt.style.context(['science', 'no-latex']):
-        #     plt.rcParams['figure.dpi'] = 200
-        #     plt.errorbar(beam_energy/10**3,frac_resolutions, yerr=frac_error, fmt='.', color='red', ecolor='black')
-        #     plt.plot(fitted_energies/10**3, fitted_frac_resolutions, color='blue')
-        #     plt.xlabel("E [GeV]")
-        #     plt.ylabel(r"$\frac{\sigma_E}{E}$")
-        #     plt.legend([legend_text], loc="best", prop={"family": "serif", "size": 11})
-        #     plt.ylim([0, np.max(1.1*fitted_frac_resolutions)])
-        #     plt.savefig(os.path.join(plotting_directory, "SplitCalGap_energy_resolution.png"))
-        #     plt.show()
+        canvas.Update()
 
+        fit_curve = ROOT.TGraph(len(fitted_energies), fitted_energies/1000.0, fitted_frac_resolutions)
+        fit_curve.SetLineColor(ROOT.kRed)
+        fit_curve.SetLineWidth(2)
+        fit_curve.Draw("L SAME")
+
+        graph.SetName("data")
+        fit_curve.SetName("fit")
+
+        legend = ROOT.TLegend(0.55, 0.65, 0.88, 0.88)
+        legend.AddEntry(graph, "Simulation", "p")
+        legend.AddEntry(fit_curve, legend_text, "l")
+        legend.SetBorderSize(0)
+        legend.SetFillStyle(0)
+        legend.Draw("SAME")
+        
+        canvas.SaveAs(os.path.join(self.plotting_directory, "SplitCalGap_energy_resolution.png"))
