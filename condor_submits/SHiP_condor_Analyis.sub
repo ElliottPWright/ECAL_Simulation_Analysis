@@ -1,0 +1,28 @@
+# HTCondor submit file for CERN LXPLUS
+# Job: SHiP_Calo_test
+
+universe   = vanilla
+executable = /afs/cern.ch/user/e/elwright/ECAL_Simulation_Analysis/Bash_Scripts/Unified_Framework/Unified_Framework_ECAL_MIP.sh
+arguments  = $(Process)
+
+# Resource requirements
+request_cpus   = 1
+request_memory = 16GB
+request_disk   = 10GB
+
+
+log    = ../logs/Analysis_3mm_Pb/calo_production.$(Cluster).$(Process).log
+output = ../logs/Analysis_3mm_Pb/calo_production.$(Cluster).$(Process).out
+error  = ../logs/Analysis_3mm_Pb/calo_production.$(Cluster).$(Process).err
+
+# Job duration - automatically set based on runtime_hours=0.5h
++MaxRuntime             = 1800
++JobFlavour             = "longlunch"
+
+
+# Notify user on completion (optional)
+# notification            = Complete
+# notify_user             = elwright@cern.ch
+
+queue 1
+
