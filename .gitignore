@@ -9,6 +9,7 @@
 *.o
 *.ko
 *.pyc
+*.cc
 
 # Shared objects (inc. Windows DLLs)
 *.dll
@@ -62,3 +63,4 @@ cc
 
 # Directories 
 Figures/
+logs/
