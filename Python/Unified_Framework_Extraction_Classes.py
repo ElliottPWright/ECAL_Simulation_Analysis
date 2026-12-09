@@ -47,6 +47,206 @@ class SimFileReader:
             self._views[field] = v
             return v
     
+
+    def Diagnostic_Plotting(self, input_file: str, plotting_directory: str):
+        """
+        This method is for users to test if their simulations ran correctly.
+        Currently, we plot: the full energy histogram; the first and last layer
+        energy histogram; the full x-y hit distribution; the first and last layer
+        hit distribution; and the energy-based acceptance.
+        """
+
+        print(f"Beginning diagnostics on: {input_file}")
+        print(".............................................")
+
+        # Collecting all of the data
+
+        #super().__init__(input_file)
+        self.plotting_directory = plotting_directory
+        
+        self.view("sim_hits", "std::vector<SHiP::SimHit>")
+        self.view("sim_particles", "std::vector<SHiP::SimParticle>")
+        
+        self.x_positions = []
+        self.y_positions = []
+        self.z_positions = []
+        
+        self.edeps = []
+        self.init_momenta_x = []
+        self.init_momenta_y = []
+        self.init_momenta_z = []
+
+        self.geometry_node_ids = []
+        self.detector_ids = []
+        
+        for i in self.entries():
+            hits = self["sim_hits"](i)
+            sim_particle = self["sim_particles"](i)
+
+            for sp in sim_particle:
+                self.init_momenta_x.append(sp.momentum[0])
+                self.init_momenta_y.append(sp.momentum[1])
+                self.init_momenta_z.append(sp.momentum[2])
+                
+            for h in hits:
+                if h.position[2] < 500:
+                    self.x_positions.append(float(h.position[0]))
+                    self.y_positions.append(float(h.position[1]))
+                    self.z_positions.append(float(h.position[2]))
+                    
+                    self.edeps.append(h.energy_deposit)
+                    
+                    self.geometry_node_ids.append(h.geometry_node_id)
+                    self.detector_ids.append(h.detector_id)
+
+
+            del hits
+            del sim_particle
+
+        self.x_positions = np.ascontiguousarray(np.asarray(self.x_positions, dtype=np.float64))
+        self.y_positions = np.ascontiguousarray(np.asarray(self.y_positions, dtype=np.float64))
+        self.z_positions = np.ascontiguousarray(np.asarray(self.z_positions, dtype=np.float64))
+    
+        self.edeps = np.ascontiguousarray(np.asarray(self.edeps, dtype=np.float64))
+        
+        self.init_momenta_x = np.ascontiguousarray(np.asarray(self.init_momenta_x, dtype=np.float64))
+        self.init_momenta_y = np.ascontiguousarray(np.asarray(self.init_momenta_y, dtype=np.float64))
+        self.init_momenta_z = np.ascontiguousarray(np.asarray(self.init_momenta_z, dtype=np.float64))
+
+        self.geometry_node_ids = np.ascontiguousarray(np.asarray(self.geometry_node_ids, dtype=np.float64))
+        self.detector_ids = np.ascontiguousarray(np.asarray(self.detector_ids, dtype=np.float64))
+
+        # Plot the SimParticle momentum xy distribution
+        canvas = ROOT.TCanvas("c_sim_particle_pxy", "sim_particle_pxy", 900, 700)
+        canvas.SetLeftMargin(0.15)
+
+        graph = ROOT.TGraph(len(self.init_momenta_x), self.init_momenta_x, self.init_momenta_y)
+        graph.SetTitle("")
+        graph.GetXaxis().SetTitle(r"p$_x$")
+        graph.GetYaxis().SetTitle(r"p$_y$")
+        graph.SetMarkerStyle(20)
+        graph.SetMarkerColor(ROOT.kBlue)
+        graph.SetLineColor(ROOT.kBlue)
+        graph.Draw("AP")
+
+        canvas.Update()
+        canvas.SaveAs(os.path.join(self.plotting_directory, "sim_particle_pxy.png"))
+
+        # Plot the SimParticle momentum xz distribution
+        canvas = ROOT.TCanvas("c_sim_particle_pxz", "sim_particle_pxz", 900, 700)
+        canvas.SetLeftMargin(0.15)
+
+        graph = ROOT.TGraph(len(self.init_momenta_z), self.init_momenta_z, self.init_momenta_x)
+        graph.SetTitle("")
+        graph.GetXaxis().SetTitle(r"p$_z$")
+        graph.GetYaxis().SetTitle(r"p$_x$")
+        graph.SetMarkerStyle(20)
+        graph.SetMarkerColor(ROOT.kBlue)
+        graph.SetLineColor(ROOT.kBlue)
+        graph.Draw("AP")
+
+        canvas.Update()
+        canvas.SaveAs(os.path.join(self.plotting_directory, "sim_particle_pxz.png"))
+
+        # Plot the SimParticle momentum yz distribution
+        canvas = ROOT.TCanvas("c_sim_particle_pyz", "sim_particle_pyz", 900, 700)
+        canvas.SetLeftMargin(0.15)
+
+        graph = ROOT.TGraph(len(self.init_momenta_z), self.init_momenta_z, self.init_momenta_y)
+        graph.SetTitle("")
+        graph.GetXaxis().SetTitle(r"p$_z$")
+        graph.GetYaxis().SetTitle(r"p$_y$")
+        graph.SetMarkerStyle(20)
+        graph.SetMarkerColor(ROOT.kBlue)
+        graph.SetLineColor(ROOT.kBlue)
+        graph.Draw("AP")
+        
+        canvas.Update()
+        canvas.SaveAs(os.path.join(self.plotting_directory, "sim_particle_pyz.png"))
+
+
+        # Plot the x-z, y-z and y-x hits
+        def make_hits(self, n_bins=100):
+            """Return the three hit projections: xz, yz, yx."""
+            # (name, x-array, y-array, xlabel, ylabel)
+            projections = [
+                ("xz_hits", self.x_positions, self.z_positions, "x [mm]", "z [mm]"),
+                ("yz_hits", self.y_positions, self.z_positions, "y [mm]", "z [mm]"),
+                ("yx_hits", self.y_positions, self.x_positions, "y [mm]", "x [mm]"),
+            ]
+
+            hists = {}
+            for name, xs, ys, xlab, ylab in projections:
+                xs = np.asarray(xs, dtype=float)
+                ys = np.asarray(ys, dtype=float)
+                if xs.size == 0:
+                    continue
+
+                h = ROOT.TH2D(
+                    name, f"{name};{xlab};{ylab}",
+                    n_bins, xs.min(), xs.max(),
+                    n_bins, ys.min(), ys.max(),
+                )
+                h.SetDirectory(0)          # survives the function scope
+                h.Sumw2()
+
+                for xv, yv in zip(xs, ys):
+                    h.Fill(xv, yv)
+
+                hists[name] = h
+
+            return hists
+            
+        hists = make_hits(self)
+        canvas = ROOT.TCanvas("c_hits", "hit projections", 900, 700)
+        canvas.SetLeftMargin(0.15)
+        canvas.Divide(2, 2)
+
+        for i, (name, h) in enumerate(hists.items(), start=1):
+            canvas.cd(i)
+            h.Draw("COLZ")
+            ROOT.gPad.SetLogz()        # usually needed for sparse hit maps
+            ROOT.gPad.SetGrid()
+
+        canvas.cd(4)
+        canvas.SaveAs(os.path.join(self.plotting_directory, "hits_xz_yz_yx.png"))
+
+        # Plot the detector_id - z position
+        canvas = ROOT.TCanvas("c_detector_id", "detector_id", 900, 700)
+        canvas.SetLeftMargin(0.15)
+
+        hist = ROOT.TH2D("detector_id_z", "detector_id_z", 
+                      100, np.min(self.z_positions), np.max(self.z_positions),
+                      100, np.min(self.detector_ids), np.max(self.detector_ids))
+
+        for xv, yv in zip(self.z_positions, self.detector_ids):
+            hist.Fill(xv, yv)
+
+        hist.GetXaxis().SetTitle("z [mm]")
+        hist.GetYaxis().SetTitle("Detector Id")
+        hist.Draw()
+
+        canvas.SaveAs(os.path.join(self.plotting_directory, "detector_id_z.png"))
+
+
+        # Plot the geometry_node_id - z position
+        canvas = ROOT.TCanvas("c_geometry_id", "geometry_id", 900, 700)
+        canvas.SetLeftMargin(0.15)
+        
+        hist = ROOT.TH2D("geometry_id_z", "geometry_id_z", 
+                      100, np.min(self.z_positions), np.max(self.z_positions),
+                      100, np.min(self.geometry_node_ids), np.max(self.geometry_node_ids))
+        
+        for xv, yv in zip(self.z_positions, self.geometry_node_ids):
+            hist.Fill(xv, yv)
+        
+        hist.GetXaxis().SetTitle("z [mm]")
+        hist.GetYaxis().SetTitle("Geometry Id")
+        hist.Draw()
+        
+        canvas.SaveAs(os.path.join(self.plotting_directory, "geometry_id_z.png"))
+
+
     def __getitem__(self, field):
         return self._views[field]
     
@@ -643,7 +843,16 @@ class ECAL_Resolution:
 
         output = np.array(output)
 
-        columns = np.array(["energy_MeV", "mean_MIP", "mean_error_MIP", "resolution", "resolution_percent", "chi2", "ndof", "fit_valid", "entries"])
+        columns = np.array(["energy_MeV", 
+                            "mean_MIP", 
+                            "mean_error_MIP", 
+                            "sigma_MIP", 
+                            "sigma_error_MIP", 
+                            "resolution", 
+                            "resolution_percent", 
+                            "chi2", "ndof", 
+                            "fit_valid", 
+                            "entries"])
 
         with open(os.path.join(self.plotting_directory, 'ECAL_Resolution.csv'), 'w', newline='') as file:
                     writer = csv.writer(file, delimiter=',')
@@ -677,18 +886,21 @@ class ECAL_Resolution:
 
             gradients = np.column_stack((d_y_da, d_y_dc))
 
-            variances = np.einsum(
-                "ij,jk,ik->i",
-                gradients,
-                cov_matrix,
-                gradients
-            )
+            variances = np.einsum("ij,jk,ik->i", gradients, cov_matrix, gradients)
 
             return np.sqrt(np.maximum(variances, 0))
 
+        # Calculating the error on the simulation data
 
         frac_resolutions = output["resolution"]
+        mean = output["mean_MIP"]
+        mean_error = output["mean_error_MIP"]
+        sigma = output["sigma_MIP"]
+        sigma_error = output["sigma_error_MIP"]
+        
+        frac_res_error = np.sqrt((sigma_error/mean)**2 + ((sigma * mean_error)/mean**2)**2)
 
+        # Calculating the fit error
 
         popt, pcov = curve_fit(fractional_energy_resolution_fit, self.beam_energies_MeV, frac_resolutions)
         a, c = popt
@@ -696,25 +908,21 @@ class ECAL_Resolution:
 
         fitted_energies = np.linspace(10**3, 10**5, num=10**3)
         fitted_frac_resolutions = fractional_energy_resolution_fit(fitted_energies, a, c)
-        frac_error = resolution_fit_error(self.beam_energies_MeV, a, c, pcov)
+        fitted_frac_error = resolution_fit_error(fitted_energies, a, c, pcov)
 
+        # Converting into arrays that ROOT can read
 
-        legend_text = (
-            r"$\frac{\sigma_E}{E} = \sqrt{\frac{a^2}{E} + c^2}$" "\n"
-            rf"$a = ({np.abs(a)/np.sqrt(1000)*100:.2f} \pm {unc_params[0]/np.sqrt(1000)*100:.2f}) \%$" + "\n"
-            rf"$c = ({c*100:.2f} \pm {unc_params[1]*100:.2f}) \%$" "\n"
-        )
-
-        ## Need to remove the plt stuff here and replace it with ROOT canvas
+        beam_energies_GeV = np.ascontiguousarray(np.asarray(self.beam_energies_MeV, dtype=np.float64) / 1000.0)
+        frac_resolutions = np.ascontiguousarray(np.asarray(frac_resolutions, dtype=np.float64))
+        ex = np.zeros_like(beam_energies_GeV, dtype=np.float64)
+        ey = np.ascontiguousarray(np.asarray(frac_res_error, dtype=np.float64))
+        
         
         name = "ECAL_resolution"
 
         canvas = ROOT.TCanvas("c_" + name, name, 900, 700)
 
-        beam_energies_GeV = np.ascontiguousarray(np.asarray(self.beam_energies_MeV, dtype=np.float64) / 1000.0)
-        frac_resolutions = np.ascontiguousarray(np.asarray(frac_resolutions, dtype=np.float64))
-        ex = np.zeros_like(beam_energies_GeV, dtype=np.float64)
-        ey = np.ascontiguousarray(np.asarray(frac_error, dtype=np.float64))
+        # Plotting the simulation data
 
         graph = ROOT.TGraphErrors(len(beam_energies_GeV), beam_energies_GeV, frac_resolutions, ex, ey)
         graph.SetTitle(";E [GeV];#sigma_{E}/E")
@@ -729,6 +937,8 @@ class ECAL_Resolution:
 
         canvas.Update()
 
+        # Plotting the fitted fractional resolutions
+
         fit_curve = ROOT.TGraph(len(fitted_energies), fitted_energies/1000.0, fitted_frac_resolutions)
         fit_curve.SetLineColor(ROOT.kRed)
         fit_curve.SetLineWidth(2)
@@ -737,11 +947,20 @@ class ECAL_Resolution:
         graph.SetName("data")
         fit_curve.SetName("fit")
 
+        # Plotting the legend
+
         legend = ROOT.TLegend(0.55, 0.65, 0.88, 0.88)
-        legend.AddEntry(graph, "Simulation", "p")
-        legend.AddEntry(fit_curve, legend_text, "l")
         legend.SetBorderSize(0)
         legend.SetFillStyle(0)
+        legend.SetTextSize(0.035)
+        legend.SetTextAlign(12)   # left-aligned text next to the marker
+
+        legend.AddEntry(graph, "Simulation", "p")
+        legend.AddEntry(fit_curve, r"\frac{\sigma_{E}}{E} = \sqrt{\frac{a^{2}}{E} + c^{2}}", "l")
+        legend.AddEntry(fit_curve, rf"a = ({np.abs(a)/np.sqrt(1000)*100:.2f} \pm {unc_params[0]/np.sqrt(1000)*100:.2f}) \%", "l")
+        legend.AddEntry(fit_curve, rf"c = ({c*100:.2f} \pm {unc_params[1]*100:.2f}) \%", "l")
         legend.Draw("SAME")
+
+        # Saving the canvas
         
         canvas.SaveAs(os.path.join(self.plotting_directory, "SplitCalGap_energy_resolution.png"))
