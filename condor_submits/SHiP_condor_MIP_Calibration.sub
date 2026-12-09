@@ -2,7 +2,7 @@
 # Job: SHiP_Calo_test
 
 universe   = vanilla
-executable = /afs/cern.ch/user/e/elwright/Bash_Scripts/run.sh
+executable = /afs/cern.ch/user/e/elwright/ECAL_Simulation_Analysis/Bash_Scripts/Unified_Framework/Unified_Framework_MIP_Simulation_Run.sh
 arguments  = $(Process)
 
 # Resource requirements

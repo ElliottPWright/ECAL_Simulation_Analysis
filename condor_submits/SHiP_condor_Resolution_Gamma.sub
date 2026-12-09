@@ -1,0 +1,27 @@
+# HTCondor submit file for CERN LXPLUS
+# Job: SHiP_Calo_test
+
+universe   = vanilla
+executable = /afs/cern.ch/user/e/elwright/ECAL_Simulation_Analysis/Bash_Scripts/Unified_Framework/Unified_Framework_Resolution_Simulation_Run_Gamma.sh
+arguments  = $(Process)
+
+# Resource requirements
+request_cpus   = 1
+request_memory = 20GB
+request_disk   = 20GB
+
+
+log    = ../logs/Run_Amaru_Simulations/calo_production.$(Cluster).$(Process).log
+output = ../logs/Run_Amaru_Simulations/calo_production.$(Cluster).$(Process).out
+error  = ../logs/Run_Amaru_Simulations/calo_production.$(Cluster).$(Process).err
+
+# Job duration - automatically set based on runtime_hours=5h
++MaxRuntime             = 28800
++JobFlavour             = "workday"
+
+
+# Notify user on completion (optional)
+# notification            = Complete
+# notify_user             = elwright@cern.ch
+
+queue 10
