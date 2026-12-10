@@ -33,9 +33,9 @@ sed -i "s|^.*local momentum.*$|local momentum = ${MOMENTUM};|" "$WORKFLOW_FILE"
 
 sed -i "s|^.*local offset_x.*$|local offset_x = -1105.0;|" "$WORKFLOW_FILE"
 sed -i "s|^.*local offset_y.*$|local offset_y = 2185.0;|" "$WORKFLOW_FILE"
-sed -i "s|^.*local offset_z.*$|local offset_z = -1.0;|" "$WORKFLOW_FILE"
+sed -i "s|^.*local offset_z.*$|local offset_z = -1300.0;|" "$WORKFLOW_FILE"
 
-OUTPUT_FILE="/eos/experiment/ship/user/Mainz_Sim_Data/ewrightl/Unified_Framework/sim_runs_ECAL_Resolution/run_ECAL_Resolution/sim_e-_${MOMENTUM}GeV_1mm.root"
+OUTPUT_FILE="/eos/experiment/ship/user/Mainz_Sim_Data/ewrightl/Unified_Framework/sim_runs_ECAL_Resolution/run_ECAL_Resolution/sim_e-_${MOMENTUM}GeV_1000mm.root"
 
 sed -i "s|rntuple_file: 'tutorial_muon_beam.root',|rntuple_file: '${OUTPUT_FILE}',|" "$WORKFLOW_FILE"
 
