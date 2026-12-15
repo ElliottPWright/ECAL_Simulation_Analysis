@@ -26,8 +26,8 @@ unset ROOT_INCLUDE_PATH
 unset PHLEX_PLUGIN_PATH
 
 # Configure the workflow
-sed -i "s|db_file: '/afs/cern.ch/user/e/elwright/SHiP_Work/outputs/calorimeter.db',|db_file: '/afs/cern.ch/user/e/elwright/SHiP_Work/outputs/calorimeter_9mm_Fe.db',|" "$WORKFLOW_FILE"
-sed -i "s|^.*local n_events.*$|local n_events = 10;|" "$WORKFLOW_FILE"
+#sed -i "s|db_file: '/afs/cern.ch/user/e/elwright/SHiP_Work/outputs/calorimeter.db',|db_file: '/afs/cern.ch/user/e/elwright/SHiP_Work/outputs/calorimeter_9mm_Fe.db',|" "$WORKFLOW_FILE"
+sed -i "s|^.*local n_events.*$|local n_events = 100;|" "$WORKFLOW_FILE"
 sed -i "s|^.*local pdg.*$|local pdg = 13;|" "$WORKFLOW_FILE"
 sed -i "s|^.*local momentum.*$|local momentum = ${MOMENTUM};|" "$WORKFLOW_FILE"
 
@@ -35,7 +35,7 @@ sed -i "s|^.*local offset_x.*$|local offset_x = -1105.0;|" "$WORKFLOW_FILE"
 sed -i "s|^.*local offset_y.*$|local offset_y = 2185.0;|" "$WORKFLOW_FILE"
 sed -i "s|^.*local offset_z.*$|local offset_z = -1300.0;|" "$WORKFLOW_FILE"
 
-OUTPUT_FILE="/eos/experiment/ship/user/Mainz_Sim_Data/ewrightl/Unified_Framework/sim_runs_ECAL_Resolution/run_MIP_Calibration_9mm_Fe/sim_mu-_${MOMENTUM}GeV_1000mm.root"
+OUTPUT_FILE="/eos/experiment/ship/user/Mainz_Sim_Data/ewrightl/Unified_Framework/sim_runs_ECAL_Resolution/run_MIP_Calibration_Mono_TEST/sim_mu-_${MOMENTUM}GeV_1000mm.root"
 
 sed -i "s|rntuple_file: 'tutorial_muon_beam.root',|rntuple_file: '${OUTPUT_FILE}',|" "$WORKFLOW_FILE"
 

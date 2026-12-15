@@ -15,7 +15,7 @@ export PIXI_PROJECT_ENVIRONMENT="/tmp/$USER/aegir-pixi-env"
 # Directories
 SHIP_DIR="$HOME/SHiP_Work/aegir"
 ANALYSIS_DIR="$HOME/ECAL_Simulation_Analysis/Python"
-PYTHON_SCRIPT="Unified_Framework_Analysis.py"
+PYTHON_SCRIPT="Unified_Framework_MIP_ECAL_Analysis.py"
 
 echo "=========================================="
 echo "Starting ECAL simulation analysis"
