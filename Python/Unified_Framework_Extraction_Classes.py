@@ -84,9 +84,10 @@ class SimFileReader:
             sim_particle = self["sim_particles"](i)
 
             for sp in sim_particle:
-                self.init_momenta_x.append(sp.momentum[0])
-                self.init_momenta_y.append(sp.momentum[1])
-                self.init_momenta_z.append(sp.momentum[2])
+                if sp.pdg_code == 13:
+                    self.init_momenta_x.append(sp.momentum[0])
+                    self.init_momenta_y.append(sp.momentum[1])
+                    self.init_momenta_z.append(sp.momentum[2])
                 
             for h in hits:
                 if h.position[2] < 500:
@@ -120,48 +121,48 @@ class SimFileReader:
         canvas = ROOT.TCanvas("c_sim_particle_pxy", "sim_particle_pxy", 900, 700)
         canvas.SetLeftMargin(0.15)
 
-        graph = ROOT.TGraph(len(self.init_momenta_x), self.init_momenta_x, self.init_momenta_y)
-        graph.SetTitle("")
-        graph.GetXaxis().SetTitle(r"p$_x$")
-        graph.GetYaxis().SetTitle(r"p$_y$")
-        graph.SetMarkerStyle(20)
-        graph.SetMarkerColor(ROOT.kBlue)
-        graph.SetLineColor(ROOT.kBlue)
-        graph.Draw("AP")
+        hist = ROOT.TH2D("momentum_xy", "momentum_xy", 
+                      100, np.min(self.init_momenta_x), np.max(self.init_momenta_x),
+                      100, np.min(self.init_momenta_y), np.max(self.init_momenta_y))
 
-        canvas.Update()
+        for xv, yv in zip(self.init_momenta_x, self.init_momenta_y):
+            hist.Fill(xv, yv)
+
+        hist.GetXaxis().SetTitle(r"p_{x} [GeV]")
+        hist.GetYaxis().SetTitle(r"p_{y} [GeV]")
+        hist.Draw()
+
         canvas.SaveAs(os.path.join(self.plotting_directory, "sim_particle_pxy.png"))
 
         # Plot the SimParticle momentum xz distribution
         canvas = ROOT.TCanvas("c_sim_particle_pxz", "sim_particle_pxz", 900, 700)
         canvas.SetLeftMargin(0.15)
 
-        graph = ROOT.TGraph(len(self.init_momenta_z), self.init_momenta_z, self.init_momenta_x)
-        graph.SetTitle("")
-        graph.GetXaxis().SetTitle(r"p$_z$")
-        graph.GetYaxis().SetTitle(r"p$_x$")
-        graph.SetMarkerStyle(20)
-        graph.SetMarkerColor(ROOT.kBlue)
-        graph.SetLineColor(ROOT.kBlue)
-        graph.Draw("AP")
-
-        canvas.Update()
+        hist = ROOT.TH2D("momentum_xz", "momentum_xz", 
+                      100, np.min(self.init_momenta_z), np.max(self.init_momenta_z),
+                      100, np.min(self.init_momenta_x), np.max(self.init_momenta_x))
+        
+        for xv, yv in zip(self.init_momenta_z, self.init_momenta_x):
+            hist.Fill(xv, yv)
+        
+        hist.GetXaxis().SetTitle(r"p_{z} [GeV]")
+        hist.GetYaxis().SetTitle(r"p_{x} [GeV]")
+        hist.Draw()
         canvas.SaveAs(os.path.join(self.plotting_directory, "sim_particle_pxz.png"))
 
         # Plot the SimParticle momentum yz distribution
         canvas = ROOT.TCanvas("c_sim_particle_pyz", "sim_particle_pyz", 900, 700)
         canvas.SetLeftMargin(0.15)
+        hist = ROOT.TH2D("momentum_yz", "momentum_yz", 
+                      100, np.min(self.init_momenta_z), np.max(self.init_momenta_z),
+                      100, np.min(self.init_momenta_y), np.max(self.init_momenta_y))
 
-        graph = ROOT.TGraph(len(self.init_momenta_z), self.init_momenta_z, self.init_momenta_y)
-        graph.SetTitle("")
-        graph.GetXaxis().SetTitle(r"p$_z$")
-        graph.GetYaxis().SetTitle(r"p$_y$")
-        graph.SetMarkerStyle(20)
-        graph.SetMarkerColor(ROOT.kBlue)
-        graph.SetLineColor(ROOT.kBlue)
-        graph.Draw("AP")
-        
-        canvas.Update()
+        for xv, yv in zip(self.init_momenta_z, self.init_momenta_y):
+            hist.Fill(xv, yv)
+
+        hist.GetXaxis().SetTitle(r"p_{z} [GeV]")
+        hist.GetYaxis().SetTitle(r"p_{y} [GeV]")
+        hist.Draw()
         canvas.SaveAs(os.path.join(self.plotting_directory, "sim_particle_pyz.png"))
 
 
@@ -170,8 +171,8 @@ class SimFileReader:
             """Return the three hit projections: xz, yz, yx."""
             # (name, x-array, y-array, xlabel, ylabel)
             projections = [
-                ("xz_hits", self.x_positions, self.z_positions, "x [mm]", "z [mm]"),
-                ("yz_hits", self.y_positions, self.z_positions, "y [mm]", "z [mm]"),
+                ("xz_hits", self.z_positions, self.x_positions, "z [mm]", "x [mm]"),
+                ("yz_hits", self.z_positions, self.y_positions, "z [mm]", "y [mm]"),
                 ("yx_hits", self.y_positions, self.x_positions, "y [mm]", "x [mm]"),
             ]
 
@@ -310,6 +311,7 @@ class MIP_Calibration(SimFileReader):
             del hits
 
         self.edeps = 1000*np.array(self.edeps) # Conversion from GeV -> MeV
+        #self.edeps = self.edeps[self.edeps > 0.5] # Removal of low-energy hits
 
     def langaus_value(self, x: list, mpv: float, landau_sigma: float, gauss_sigma: float):
         """
@@ -363,11 +365,11 @@ class MIP_Calibration(SimFileReader):
 
         # Start by creating the histogram 
 
-        nbins = 10*int(xmax)
-
         hist_min = 0.0
-        hist_max = xmax
+        hist_max = 5.0
 
+        nbins = int((hist_max - hist_min) / 0.02)   # 20 keV bins
+        
         hist = ROOT.TH1D(name, name, nbins, hist_min, hist_max)
 
         for value in data:
@@ -469,7 +471,7 @@ class MIP_Calibration(SimFileReader):
 
         m = Minuit(nll, mpv=peak, landau_sigma=0.2, gauss_sigma=0.3, amplitude=len(data))
 
-        m.limits["mpv"] = (1.8, 3.5)
+        m.limits["mpv"] = (xmin, xmax)
         m.limits["landau_sigma"] = (0.05, 2.0)
         m.limits["gauss_sigma"] = (0.01, 1.0)
         m.limits["amplitude"] = (1.0, 1e7)
@@ -512,12 +514,12 @@ class MIP_Calibration(SimFileReader):
         canvas = ROOT.TCanvas("c_" + name, name, 900, 700)
         canvas.SetLeftMargin(0.15) 
 
-        hist.GetXaxis().SetTitle("Energy deposited per strip [MeV]")
+        hist.GetXaxis().SetTitle("Energy deposited per hit [MeV]")
         hist.GetYaxis().SetTitle("Entries")
 
         # Change hist axis
 
-        hist.GetXaxis().SetRangeUser(0, 30)
+        hist.GetXaxis().SetRangeUser(0, 10)
         hist.Draw()
 
 
@@ -539,7 +541,7 @@ class MIP_Calibration(SimFileReader):
 
         return mpv, mpv_error
 
-    def perform_fit(self, fit_min=1, fit_max=30):
+    def perform_fit(self, fit_min=1.3, fit_max=3):
         """
         Method to execute a MIP calibration on the strip layers.
         """
