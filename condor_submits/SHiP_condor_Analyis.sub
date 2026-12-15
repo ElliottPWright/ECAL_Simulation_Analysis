@@ -2,22 +2,22 @@
 # Job: SHiP_Calo_test
 
 universe   = vanilla
-executable = /afs/cern.ch/user/e/elwright/ECAL_Simulation_Analysis/Bash_Scripts/Unified_Framework/Unified_Framework_ECAL_MIP.sh
+executable = /afs/cern.ch/user/e/elwright/ECAL_Simulation_Analysis/Bash_Scripts/Unified_Framework/Unified_Framework_Analysis_Run.sh
 arguments  = $(Process)
 
 # Resource requirements
 request_cpus   = 1
-request_memory = 16GB
-request_disk   = 10GB
+request_memory = 25GB
+request_disk   = 20GB
 
 
-log    = ../logs/Analysis_3mm_Pb/calo_production.$(Cluster).$(Process).log
-output = ../logs/Analysis_3mm_Pb/calo_production.$(Cluster).$(Process).out
-error  = ../logs/Analysis_3mm_Pb/calo_production.$(Cluster).$(Process).err
+log    = ../logs/Run_Amaru_Analysis/calo_production.$(Cluster).$(Process).log
+output = ../logs/Run_Amaru_Analysis/calo_production.$(Cluster).$(Process).out
+error  = ../logs/Run_Amaru_Analysis/calo_production.$(Cluster).$(Process).err
 
-# Job duration - automatically set based on runtime_hours=0.5h
-+MaxRuntime             = 1800
-+JobFlavour             = "longlunch"
+# Job duration - automatically set based on runtime_hours=8h
++MaxRuntime             = 36000
++JobFlavour             = "tomorrow"
 
 
 # Notify user on completion (optional)
